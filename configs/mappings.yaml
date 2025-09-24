@@ -1,0 +1,75 @@
+# File mappings for dotfiles
+# Format: app_name -> list of mappings (src -> dest)
+
+nvim:
+  - src: .config/nvim/
+    dest: ~/.config/nvim/
+    type: directory
+    description: "Neovim configuration directory"
+
+zsh:
+  - src: .config/zsh/.zshrc
+    dest: ~/.zshrc
+    type: file
+    description: "Zsh configuration file"
+  - src: .config/zsh/.zshenv
+    dest: ~/.zshenv
+    type: file
+    description: "Zsh environment variables"
+  - src: .config/zsh/.zprofile
+    dest: ~/.zprofile
+    type: file
+    description: "Zsh profile settings"
+    optional: true
+
+tmux:
+  - src: .config/tmux/.tmux.conf
+    dest: ~/.tmux.conf
+    type: file
+    description: "Tmux configuration file"
+  - src: .config/tmux/plugins/
+    dest: ~/.tmux/plugins/
+    type: directory
+    description: "Tmux plugins directory"
+    optional: true
+
+git:
+  - src: .config/git/.gitconfig
+    dest: ~/.gitconfig
+    type: file
+    description: "Git global configuration"
+  - src: .config/git/.gitignore_global
+    dest: ~/.gitignore_global
+    type: file
+    description: "Global gitignore file"
+    optional: true
+
+alacritty:
+  - src: .config/alacritty/
+    dest: ~/.config/alacritty/
+    type: directory
+    description: "Alacritty terminal configuration"
+
+kitty:
+  - src: .config/kitty/
+    dest: ~/.config/kitty/
+    type: directory
+    description: "Kitty terminal configuration"
+
+# Special configurations
+vim:
+  - src: .config/vim/.vimrc
+    dest: ~/.vimrc
+    type: file
+    description: "Vim configuration file"
+
+bash:
+  - src: .config/bash/.bashrc
+    dest: ~/.bashrc
+    type: file
+    description: "Bash configuration file"
+  - src: .config/bash/.bash_profile
+    dest: ~/.bash_profile
+    type: file
+    description: "Bash profile settings"
+    optional: true

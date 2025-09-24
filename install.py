@@ -13,6 +13,8 @@ from rich.text import Text
 from rich import box
 
 from utils.distro import DistroDetector
+from utils.config import get_config_manager, ConfigError
+from utils.symlinks import get_symlink_manager, SymlinkError
 from utils import logger
 
 console = Console()
@@ -104,6 +106,50 @@ def info(
     else:
         logger.warning("No .config directory found")
         logger.info("Create a .config directory with your dotfiles (nvim, zsh, tmux, etc.)")
+    
+    # Show configuration system information
+    try:
+        config_manager = get_config_manager()
+        supported_apps = config_manager.get_available_apps()
+        logger.info(f"Supported applications: {', '.join(supported_apps)}")
+        
+        # Show packages for current distribution
+        if apps and detector.is_supported():
+            logger.separator()
+            logger.info("Package information:")
+            distro_id = detector.detect()
+            
+            # Map distribution to primary package manager
+            primary_pkg_manager = "pacman" if distro_id == "arch" else "apt"
+            
+            for app in apps:
+                if app in supported_apps:
+                    # Show all packages for this app
+                    all_packages = config_manager.get_all_packages_for_app(app)
+                    if all_packages:
+                        logger.info(f"  {app}:")
+                        for pkg_mgr, packages in all_packages.items():
+                            if packages:  # Only show non-empty lists
+                                logger.info(f"    {pkg_mgr}: {', '.join(packages)}")
+                    else:
+                        logger.warning(f"  {app}: No packages defined")
+                else:
+                    logger.warning(f"  {app}: Not configured (no package/mapping info)")
+            
+            # Show base packages
+            base_packages = config_manager.get_base_packages(primary_pkg_manager)
+            if base_packages:
+                logger.separator()
+                logger.info(f"Base system packages ({primary_pkg_manager}): {', '.join(base_packages)}")
+            
+            # Show available package managers
+            available_managers = config_manager.get_available_package_managers()
+            logger.info(f"Available package managers: {', '.join(available_managers)}")
+    
+    except ConfigError as e:
+        logger.error(f"Configuration error: {e}")
+    except Exception as e:
+        logger.error(f"Unexpected error loading configuration: {e}")
 
 
 @app.command()
@@ -157,21 +203,84 @@ def install(
     
     # Phase 3: Create symlinks
     logger.step("Creating symlinks", 3, 3)
-    for app_dir in apps:
-        if dry_run:
-            logger.info(f"Would create symlinks for {app_dir.name}")
-        else:
-            logger.warning(f"Symlink creation not yet implemented for {app_dir.name}")
     
-    if dry_run:
-        logger.success("Dry run completed successfully")
-    else:
-        logger.warning("Installation logic not yet fully implemented")
+    try:
+        # Get configuration manager to read mappings
+        config_manager = get_config_manager()
+        symlink_manager = get_symlink_manager(dry_run=dry_run)
+        
+        success_count = 0
+        total_count = 0
+        
+        for app_dir in apps:
+            app_name = app_dir.name
+            logger.info(f"Processing {app_name} configuration...")
+            
+            # Get mappings for this app
+            mappings = config_manager.get_mappings_for_app(app_name)
+            if not mappings:
+                logger.warning(f"No mappings found for {app_name}")
+                continue
+            
+            for mapping in mappings:
+                total_count += 1
+                
+                # Build source and destination paths
+                # The src path in mappings already includes the full path from project root
+                src_path = Path(mapping['src'])
+                dest_path = Path(mapping['dest']).expanduser()
+                
+                logger.debug(f"Linking {dest_path} -> {src_path}")
+                
+                # Check if source exists
+                if not src_path.exists():
+                    logger.error(f"Source file not found: {src_path}")
+                    continue
+                
+                # Create symlink
+                if symlink_manager.create_symlink(
+                    src=src_path,
+                    dest=dest_path,
+                    backup=not force,  # Don't backup if force is enabled
+                    force=force
+                ):
+                    success_count += 1
+                    logger.success(f"✓ {dest_path.name}")
+                else:
+                    logger.error(f"✗ Failed to link {dest_path.name}")
+        
+        # Summary
+        logger.separator()
+        if total_count == 0:
+            logger.warning("No files to link")
+        elif success_count == total_count:
+            logger.success(f"All {total_count} symlinks created successfully!")
+        else:
+            logger.warning(f"Created {success_count}/{total_count} symlinks")
+            if success_count < total_count:
+                logger.info("Some symlinks failed - check logs above for details")
+        
+        if dry_run:
+            logger.info("This was a dry run - no actual changes were made")
+        
+    except ConfigError as e:
+        logger.error(f"Configuration error: {e}")
+        raise typer.Exit(1)
+    except SymlinkError as e:
+        logger.error(f"Symlink error: {e}")
+        raise typer.Exit(1)
+    except Exception as e:
+        logger.error(f"Unexpected error during symlink creation: {e}")
+        raise typer.Exit(1)
 
 
 @app.command()
-def status():
+def status(
+    verbose: bool = typer.Option(False, "--verbose", "-v", help="Show detailed information")
+):
     """Check status of installed packages and dotfiles symlinks"""
+    logger.set_verbose(verbose)
+    
     show_welcome()
     
     logger.header("Dotfiles Status", "Checking packages and symlinks")
@@ -180,17 +289,99 @@ def status():
     logger.warning("Package status checking not yet implemented")
     
     logger.step("Checking symlink status", 2, 2)
-    logger.warning("Symlink status checking not yet implemented")
     
-    logger.info("This will show:")
-    logger.info("- Which packages are installed")
-    logger.info("- Which dotfiles are linked and their status")
-    logger.info("- Any missing or broken links")
+    try:
+        # Check if .config exists
+        config_dir = Path(".config")
+        if not config_dir.exists():
+            logger.error("No .config directory found!")
+            raise typer.Exit(1)
+        
+        # Get configuration manager
+        config_manager = get_config_manager()
+        symlink_manager = get_symlink_manager()
+        
+        # Find all configurations
+        apps = [d for d in config_dir.iterdir() if d.is_dir()]
+        if not apps:
+            logger.warning("No configuration directories found in .config/")
+            raise typer.Exit(1)
+        
+        logger.info(f"Checking {len(apps)} configuration(s): {', '.join([a.name for a in apps])}")
+        logger.separator()
+        
+        total_links = 0
+        valid_links = 0
+        invalid_links = 0
+        missing_links = 0
+        
+        for app_dir in apps:
+            app_name = app_dir.name
+            mappings = config_manager.get_mappings_for_app(app_name)
+            
+            if not mappings:
+                logger.warning(f"{app_name}: No mappings found")
+                continue
+            
+            logger.info(f"📁 {app_name} ({len(mappings)} files)")
+            
+            for mapping in mappings:
+                total_links += 1
+                
+                src_path = config_dir / app_name / mapping['src']
+                dest_path = Path(mapping['dest']).expanduser()
+                
+                status = symlink_manager.get_symlink_status(dest_path)
+                
+                if not status['exists']:
+                    missing_links += 1
+                    logger.warning(f"  ✗ {dest_path.name}: Not linked")
+                elif not status['is_symlink']:
+                    invalid_links += 1
+                    logger.error(f"  ⚠ {dest_path.name}: Exists but is not a symlink")
+                elif not status['is_valid']:
+                    invalid_links += 1
+                    logger.error(f"  ✗ {dest_path.name}: Broken symlink")
+                elif status['target'] != str(src_path):
+                    invalid_links += 1
+                    logger.warning(f"  ⚠ {dest_path.name}: Points to different target")
+                    if verbose:
+                        logger.info(f"    Expected: {src_path}")
+                        logger.info(f"    Actual: {status['target']}")
+                else:
+                    valid_links += 1
+                    logger.success(f"  ✓ {dest_path.name}: OK")
+        
+        # Summary
+        logger.separator()
+        logger.info(f"Summary: {total_links} total links")
+        
+        if valid_links > 0:
+            logger.success(f"✓ {valid_links} valid symlinks")
+        if missing_links > 0:
+            logger.warning(f"✗ {missing_links} missing symlinks")
+        if invalid_links > 0:
+            logger.error(f"⚠ {invalid_links} invalid/broken symlinks")
+        
+        if total_links == 0:
+            logger.warning("No dotfiles mappings found")
+        elif valid_links == total_links:
+            logger.success("All symlinks are working correctly!")
+        else:
+            logger.info("Run 'install' command to fix missing or broken symlinks")
+    
+    except ConfigError as e:
+        logger.error(f"Configuration error: {e}")
+        raise typer.Exit(1)
+    except Exception as e:
+        logger.error(f"Unexpected error: {e}")
+        raise typer.Exit(1)
 
 
 @app.command()
 def uninstall(
     restore_backup: bool = typer.Option(True, "--restore-backup", help="Restore backed up files"),
+    dry_run: bool = typer.Option(False, "--dry-run", "-d", help="Simulate uninstall without applying changes"),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Show detailed output")
 ):
     """Remove dotfiles symlinks and optionally restore backups"""
@@ -198,15 +389,97 @@ def uninstall(
     
     show_welcome()
     
+    if dry_run:
+        logger.warning("DRY RUN MODE - No changes will be made")
+    
     logger.header("Dotfiles Uninstall", "Removing symlinks and restoring backups")
     
-    logger.warning("Uninstall logic not yet implemented")
+    try:
+        # Check if .config exists
+        config_dir = Path(".config")
+        if not config_dir.exists():
+            logger.error("No .config directory found!")
+            raise typer.Exit(1)
+        
+        # Get configuration manager
+        config_manager = get_config_manager()
+        symlink_manager = get_symlink_manager(dry_run=dry_run)
+        
+        # Find all configurations
+        apps = [d for d in config_dir.iterdir() if d.is_dir()]
+        if not apps:
+            logger.warning("No configuration directories found in .config/")
+            raise typer.Exit(1)
+        
+        logger.info(f"Processing {len(apps)} configuration(s): {', '.join([a.name for a in apps])}")
+        
+        if not restore_backup:
+            logger.warning("Backup restoration is disabled - original files will be lost!")
+        
+        success_count = 0
+        total_count = 0
+        
+        for app_dir in apps:
+            app_name = app_dir.name
+            mappings = config_manager.get_mappings_for_app(app_name)
+            
+            if not mappings:
+                logger.warning(f"No mappings found for {app_name}")
+                continue
+            
+            logger.info(f"Processing {app_name}...")
+            
+            for mapping in mappings:
+                total_count += 1
+                
+                dest_path = Path(mapping['dest']).expanduser()
+                
+                # Check if symlink exists
+                if not dest_path.exists() and not dest_path.is_symlink():
+                    logger.info(f"  {dest_path.name}: Already removed")
+                    success_count += 1
+                    continue
+                
+                if not dest_path.is_symlink():
+                    logger.warning(f"  {dest_path.name}: Not a symlink, skipping")
+                    continue
+                
+                # Remove symlink
+                if symlink_manager.remove_symlink(dest_path, restore_backup=restore_backup):
+                    success_count += 1
+                    if restore_backup:
+                        logger.success(f"  ✓ {dest_path.name}: Removed and restored")
+                    else:
+                        logger.success(f"  ✓ {dest_path.name}: Removed")
+                else:
+                    logger.error(f"  ✗ {dest_path.name}: Failed to remove")
+        
+        # Summary
+        logger.separator()
+        if total_count == 0:
+            logger.warning("No symlinks found to remove")
+        elif success_count == total_count:
+            logger.success(f"Successfully removed all {total_count} symlinks!")
+        else:
+            logger.warning(f"Removed {success_count}/{total_count} symlinks")
+        
+        if restore_backup:
+            logger.info("Original files have been restored from backups")
+        else:
+            logger.warning("Original files were NOT restored (backup restoration disabled)")
+        
+        logger.info("Note: This does NOT uninstall packages (too dangerous)")
+        logger.info("Packages must be removed manually if desired")
+        
+        if dry_run:
+            logger.info("This was a dry run - no actual changes were made")
     
-    if restore_backup:
-        logger.info("Would restore backed up files")
-    
-    logger.info("Note: This will NOT uninstall packages (too dangerous)")
-    logger.info("Packages must be removed manually if desired")
+    except ConfigError as e:
+        logger.error(f"Configuration error: {e}")
+        raise typer.Exit(1)
+    except Exception as e:
+        logger.error(f"Unexpected error: {e}")
+        raise typer.Exit(1)
 
 
 @app.callback()

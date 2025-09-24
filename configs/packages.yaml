@@ -1,0 +1,130 @@
+# Package definitions by package manager
+# Format: app_name -> package_manager -> [list of packages]
+
+# Base system packages (always installed first)
+base:
+  pacman:
+    - git
+    - curl
+    - wget
+    - base-devel
+  apt:
+    - git
+    - curl
+    - wget
+    - build-essential
+    - software-properties-common
+
+# Application-specific packages
+nvim:
+  pacman:
+    - neovim
+    - nodejs
+    - npm
+    - python
+    - python-pip
+    - ripgrep
+    - fd
+  apt:
+    - neovim
+    - nodejs
+    - npm
+    - python3
+    - python3-pip
+    - ripgrep
+    - fd-find
+  yay: # AUR packages (optional)
+    - neovim-nightly
+  flatpak: []
+
+zsh:
+  pacman:
+    - zsh
+    - zsh-completions
+  apt:
+    - zsh
+  yay:
+    - oh-my-zsh-git
+    - zsh-autosuggestions-git
+    - zsh-syntax-highlighting-git
+  flatpak: []
+
+tmux:
+  pacman:
+    - tmux
+  apt:
+    - tmux
+  yay:
+    - tmux-plugin-manager-git
+  flatpak: []
+
+git:
+  pacman:
+    - git-lfs
+    - git-delta
+  apt:
+    - git-lfs
+  yay:
+    - git-delta
+  flatpak: []
+
+alacritty:
+  pacman:
+    - alacritty
+  apt:
+    - alacritty
+  yay: []
+  flatpak:
+    - org.alacritty.Alacritty
+
+kitty:
+  pacman:
+    - kitty
+  apt:
+    - kitty
+  yay: []
+  flatpak: []
+
+vim:
+  pacman:
+    - vim
+    - gvim
+  apt:
+    - vim
+    - vim-gtk3
+  yay: []
+  flatpak: []
+
+bash:
+  pacman:
+    - bash-completion
+  apt:
+    - bash-completion
+  yay: []
+  flatpak: []
+
+# Optional/Extra packages
+extras:
+  fonts:
+    pacman:
+      - ttf-fira-code
+      - ttf-jetbrains-mono
+    apt:
+      - fonts-firacode
+      - fonts-jetbrains-mono
+    yay:
+      - nerd-fonts-fira-code
+      - nerd-fonts-jetbrains-mono
+    flatpak: []
+
+  development:
+    pacman:
+      - docker
+      - docker-compose
+    apt:
+      - docker.io
+      - docker-compose
+    yay: []
+    flatpak:
+      - com.visualstudio.code
+      - com.github.gitpod-io.gitpod
