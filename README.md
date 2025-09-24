@@ -26,7 +26,7 @@
 ## 🐧 Distribuições Suportadas
 
 - **Arch Linux** (Manjaro, EndeavourOS, ArcoLinux, etc.)
-- **Ubuntu** (Pop!_OS, Linux Mint, Elementary OS, etc.)
+- **Ubuntu** (Pop!\_OS, Linux Mint, Elementary OS, etc.)
 - **Desenvolvimento** (outras distribuições em modo de desenvolvimento)
 
 ## 📦 Gerenciadores de Pacotes
@@ -90,43 +90,54 @@ python install.py install
 ### Comandos Disponíveis
 
 #### `info` - Informações do Sistema
+
 ```bash
 python install.py info [--verbose/-v]
 ```
+
 - Detecta distribuição Linux
 - Lista dotfiles disponíveis em `.config/`
 - Mostra aplicações suportadas
 - Exibe pacotes configurados por gerenciador
 
 #### `install` - Instalação de Dotfiles
+
 ```bash
 python install.py install [opções]
 ```
+
 **Opções:**
+
 - `--dry-run/-d` - Simular sem aplicar mudanças
 - `--verbose/-v` - Output detalhado
 - `--skip-packages` - Pular instalação de pacotes (apenas symlinks)
 - `--force/-f` - Sobrescrever arquivos sem backup
 
 **Processo:**
+
 1. 📦 Instala pacotes necessários (futuro)
 2. 🔒 Cria backups de arquivos existentes
 3. 🔗 Cria symlinks para dotfiles
 
 #### `status` - Verificação de Status
+
 ```bash
 python install.py status [--verbose/-v]
 ```
+
 - ✅ Verifica symlinks válidos
 - ⚠️ Detecta symlinks quebrados
 - ❌ Lista symlinks faltando
 - 📊 Mostra summary completo
 
 #### `uninstall` - Remoção de Dotfiles
+
 ```bash
 python install.py uninstall [opções]
 ```
+
 **Opções:**
+
 - `--dry-run/-d` - Simular sem aplicar mudanças
 - `--verbose/-v` - Output detalhado
 - `--restore-backup` - Restaurar arquivos do backup (padrão: true)
@@ -134,6 +145,7 @@ python install.py uninstall [opções]
 ## ⚙️ Configuração
 
 ### 📦 Pacotes (configs/packages.yaml)
+
 ```yaml
 # Pacotes base do sistema
 base:
@@ -144,13 +156,14 @@ base:
 nvim:
   pacman: [neovim, nodejs, npm]
   apt: [neovim, nodejs, npm]
-  
+
 zsh:
   pacman: [zsh, zsh-completions]
   apt: [zsh]
 ```
 
 ### 🔗 Mapeamentos (configs/mappings.yaml)
+
 ```yaml
 # Mapeamentos de arquivos
 nvim:
@@ -169,6 +182,7 @@ zsh:
 ## 🔗 Sistema de Symlinks
 
 ### Funcionalidades
+
 - **🔒 Backup Automático** - Arquivos existentes são salvos em `~/.dotfiles-backup`
 - **✅ Verificação de Integridade** - Confirma se symlinks foram criados corretamente
 - **� Rollback** - Desfaz alterações em caso de erro
@@ -177,6 +191,7 @@ zsh:
 - **🛡️ Modo Seguro** - Dry-run para testar antes de aplicar
 
 ### Exemplo de Uso
+
 ```bash
 # 1. Testar primeiro (recomendado)
 python install.py install --dry-run
@@ -194,11 +209,12 @@ python install.py status
 ## 📊 Exemplo de Output
 
 ### Comando info
+
 ```
 � Welcome to the dotfiles system!
 
 ✨ Automated installation
-🔒 Automatic backup  
+🔒 Automatic backup
 🎯 Support for Arch & Ubuntu
 ⚡ Modern and fast interface
 
@@ -210,11 +226,12 @@ Status: Supported ✓
 ```
 
 ### Comando status
+
 ```
 📁 nvim (1 files)
   ✓ nvim: OK
 
-📁 zsh (3 files)  
+📁 zsh (3 files)
   ✓ .zshrc: OK
   ✓ .zshenv: OK
   ✗ .zprofile: Not linked
@@ -225,9 +242,10 @@ Summary: 4 total links
 ```
 
 ### Comando install
+
 ```
 [1/3] 🔄 Installing required packages
-[2/3] 🔄 Creating backups of existing files  
+[2/3] 🔄 Creating backups of existing files
 [3/3] 🔄 Creating symlinks
 
 Processing nvim configuration...
@@ -235,7 +253,7 @@ Processing nvim configuration...
 
 Processing zsh configuration...
 ✓ .zshrc
-✓ .zshenv  
+✓ .zshenv
 ✓ .zprofile
 
 ✅ All 4 symlinks created successfully!
@@ -244,6 +262,7 @@ Processing zsh configuration...
 ## 🔧 Desenvolvimento
 
 ### Status Atual
+
 - ✅ **Sistema de symlinks** - Completo e funcional
 - ✅ **Interface CLI** - 4 comandos implementados
 - ✅ **Configuração YAML** - Sistema flexível
@@ -254,6 +273,7 @@ Processing zsh configuration...
 - ⏳ **Relatórios** - Em desenvolvimento
 
 ### Contribuindo
+
 1. Fork o projeto
 2. Crie uma branch para sua feature
 3. Commit suas mudanças
@@ -285,10 +305,13 @@ Este projeto está sob a licença MIT. Veja o arquivo `LICENSE` para mais detalh
 **Feito com ❤️ para a comunidade Linux** 🐧
 
 # Test installation in dry-run mode
+
 python install.py install --dry-run --verbose
 
 # Check status
+
 python install.py status
+
 ```
 
 ## How It Works
@@ -322,3 +345,4 @@ This project is in active development. Feel free to contribute!
 3. Backup functionality
 4. Repository cloning
 5. Symlink management
+```
