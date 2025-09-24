@@ -36,24 +36,43 @@ python install.py
 
 ## Usage
 
-### Current Demo
+### Command Line Interface
 
 ```bash
-# Run the current demo (shows system detection and logging)
-python install.py
+# Show help and available commands
+python install.py --help
+
+# Show system information and available dotfiles
+python install.py info
+
+# Install packages and create symlinks (dry-run mode)
+python install.py install --dry-run
+
+# Install with verbose output
+python install.py install --verbose
+
+# Skip package installation, only create symlinks
+python install.py install --skip-packages
+
+# Check status of installed packages and symlinks
+python install.py status
+
+# Remove symlinks and restore backups
+python install.py uninstall
 ```
 
-### Planned Usage (In Development)
+### Expected Project Structure
 
-```bash
-# Basic installation
-python install.py https://github.com/username/dotfiles.git
-
-# Dry-run mode (simulate only)
-python install.py --dry-run https://github.com/username/dotfiles.git
-
-# Verbose output
-python install.py --verbose https://github.com/username/dotfiles.git
+```
+your-dotfiles-project/
+├── .config/                    # Your dotfiles directory
+│   ├── nvim/                  # Neovim configuration
+│   ├── zsh/                   # Zsh configuration
+│   ├── tmux/                  # Tmux configuration
+│   └── git/                   # Git configuration
+├── dotfiles-setup/            # This management system
+│   ├── install.py             # CLI entry point
+│   └── utils/                 # System modules
 ```
 
 ### Using the Logger Module
@@ -97,12 +116,11 @@ dotfiles-setup/
 - ✅ Dependencies system
 - ✅ Distribution detection
 - ✅ Colorful logging system
+- ✅ CLI interface with typer
 - 🚧 YAML configuration
 - 🚧 Backup system
-- 🚧 Repository cloning
 - 🚧 Symlink management
 - 🚧 Package managers
-- 🚧 CLI interface
 - 🚧 Extensible hooks
 - 🚧 Final reporting
 
@@ -130,6 +148,18 @@ dotfiles-setup/
 - Step-by-step progress tracking
 - Verbose mode support
 
+#### Command Line Interface (`install.py`)
+
+- **4 main commands** with professional help system:
+  - `info` - Show system information and available dotfiles
+  - `install` - Install packages and create symlinks (with dry-run)
+  - `status` - Check installation status
+  - `uninstall` - Remove symlinks and restore backups
+- **Multiple options:** `--verbose`, `--dry-run`, `--skip-packages`, `--force`
+- **Automatic detection** of `.config` directory and available configurations
+- **3-phase installation:** packages → backup → symlinks
+- **Built with typer** for modern CLI experience
+
 ## Testing Current Components
 
 ### Test Distribution Detection
@@ -148,11 +178,41 @@ python -c "from utils.logger import info, success, warning, error, debug; info('
 python -c "from utils.logger import set_verbose, debug, info; set_verbose(True); debug('Debug message visible'); info('Regular info')"
 ```
 
-### Demo Current System
+### Test CLI Interface
 
 ```bash
-python install.py
+# Show all available commands
+python install.py --help
+
+# Show system information
+python install.py info
+
+# Test installation in dry-run mode
+python install.py install --dry-run --verbose
+
+# Check status
+python install.py status
 ```
+
+## How It Works
+
+### Current Workflow
+
+1. **Detection Phase:** Automatically detects your Linux distribution
+2. **Discovery Phase:** Scans `.config/` directory for available dotfiles
+3. **Planning Phase:** Shows what will be installed (in dry-run mode)
+4. **Installation Phase (Future):**
+   - Install required packages via distribution package manager
+   - Create backups of existing dotfiles
+   - Create symlinks from `.config/` to system locations
+
+### Supported Apps (Planned)
+
+- **nvim** → `~/.config/nvim/`
+- **zsh** → `~/.zshrc`, `~/.zshenv`
+- **tmux** → `~/.tmux.conf`
+- **git** → `~/.gitconfig`
+- And more based on your `.config/` contents
 
 ## Contributing
 
