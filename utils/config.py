@@ -29,9 +29,11 @@ class ConfigManager:
         self.config_dir = Path(config_dir)
         self.packages_file = self.config_dir / "packages.yaml"
         self.mappings_file = self.config_dir / "mappings.yaml"
+        self.hooks_file = self.config_dir / "hooks.yaml"
         
         self._packages_config = None
         self._mappings_config = None
+        self._hooks_config = None
     
     def load_packages_config(self) -> Dict[str, Any]:
         """Load packages configuration from YAML file"""
@@ -44,6 +46,15 @@ class ConfigManager:
         if self._mappings_config is None:
             self._mappings_config = self._load_yaml_file(self.mappings_file)
         return self._mappings_config
+    
+    def load_hooks_config(self) -> Dict[str, Any]:
+        """Load hooks configuration from YAML file"""
+        if self._hooks_config is None:
+            if self.hooks_file.exists():
+                self._hooks_config = self._load_yaml_file(self.hooks_file)
+            else:
+                self._hooks_config = {}
+        return self._hooks_config
     
     def _load_yaml_file(self, file_path: Path) -> Dict[str, Any]:
         """Load and parse YAML file"""

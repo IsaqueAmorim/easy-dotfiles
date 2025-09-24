@@ -6,6 +6,7 @@ Dotfiles Setup - Automated dotfiles management system
 import typer
 from pathlib import Path
 from typing import Optional
+from datetime import datetime
 
 from rich.console import Console
 from rich.panel import Panel
@@ -15,6 +16,9 @@ from rich import box
 from utils.distro import DistroDetector
 from utils.config import get_config_manager, ConfigError
 from utils.symlinks import get_symlink_manager, SymlinkError
+from utils.packages import get_package_registry, PackageManagerError
+from utils.hooks import get_hook_manager, HookError
+from utils.reports import get_report_manager, generate_installation_report, display_operation_summary
 from utils import logger
 
 console = Console()
@@ -142,9 +146,34 @@ def info(
                 logger.separator()
                 logger.info(f"Base system packages ({primary_pkg_manager}): {', '.join(base_packages)}")
             
-            # Show available package managers
+            # Show available package managers (configured)
             available_managers = config_manager.get_available_package_managers()
-            logger.info(f"Available package managers: {', '.join(available_managers)}")
+            logger.info(f"Configured package managers: {', '.join(available_managers)}")
+            
+            # Show available package managers (system)
+            package_registry = get_package_registry()
+            system_managers = package_registry.get_available_managers()
+            if system_managers:
+                logger.success(f"System package managers: {', '.join(system_managers.keys())}")
+            else:
+                logger.warning("No package managers found on system")
+        
+        # Show system package managers (even for unsupported distros)
+        if not detector.is_supported():
+            logger.separator()
+            logger.info("Package manager information:")
+            
+            # Show available package managers (configured)
+            available_managers = config_manager.get_available_package_managers()
+            logger.info(f"Configured package managers: {', '.join(available_managers)}")
+            
+            # Show available package managers (system)
+            package_registry = get_package_registry()
+            system_managers = package_registry.get_available_managers()
+            if system_managers:
+                logger.success(f"System package managers: {', '.join(system_managers.keys())}")
+            else:
+                logger.warning("No package managers found on system (this is normal on Windows)")
     
     except ConfigError as e:
         logger.error(f"Configuration error: {e}")
@@ -161,6 +190,10 @@ def install(
 ):
     """Install packages and create dotfiles symlinks"""
     logger.set_verbose(verbose)
+    
+    # Initialize report manager
+    report_manager = get_report_manager()
+    report_manager.start_operation("install", dry_run)
     
     show_welcome()
     
@@ -184,25 +217,142 @@ def install(
     
     logger.info(f"Found {len(apps)} configuration(s): {', '.join([a.name for a in apps])}")
     
+    # Initialize hook manager
+    try:
+        hook_manager = get_hook_manager(dry_run=dry_run)
+    except HookError as e:
+        logger.warning(f"Hook system unavailable: {e}")
+        hook_manager = None
+    
+    # Phase 0: Pre-installation hooks
+    if hook_manager:
+        logger.step("Running pre-installation hooks", 0, 4)
+        try:
+            success, stats = hook_manager.execute_hooks_with_stats('pre_install')
+            report_manager.track_hook_execution('pre_install', **stats)
+            if not success and not dry_run:
+                report_manager.add_error("Pre-installation hooks failed")
+                raise typer.Exit(1)
+        except HookError as e:
+            logger.error(f"Pre-installation hook failed: {e}")
+            report_manager.add_error(f"Pre-installation hook failed: {e}")
+            if not dry_run:
+                raise typer.Exit(1)
+    
     # Phase 1: Package installation
     if not skip_packages:
-        logger.step("Installing required packages", 1, 3)
-        if dry_run:
-            logger.info("Would install packages for detected applications")
-        else:
-            logger.warning("Package installation not yet implemented")
+        logger.step("Installing required packages", 1, 4)
+        
+        # Run pre-packages hooks
+        if hook_manager:
+            try:
+                success, stats = hook_manager.execute_hooks_with_stats('pre_packages')
+                report_manager.track_hook_execution('pre_packages', **stats)
+            except HookError as e:
+                logger.warning(f"Pre-packages hook failed: {e}")
+                report_manager.add_warning(f"Pre-packages hook failed: {e}")
+        
+        try:
+            # Get package manager registry and config manager
+            package_registry = get_package_registry(dry_run=dry_run)
+            config_manager = get_config_manager()
+            
+            # Show available package managers
+            available_managers = package_registry.get_available_managers()
+            total_managers = len(package_registry.managers)
+            available_count = len(available_managers)
+            
+            # Track package manager stats
+            report_manager.track_package_manager(total_managers, available_count)
+            
+            if available_managers:
+                manager_names = ', '.join(available_managers.keys())
+                logger.info(f"Available package managers: {manager_names}")
+            else:
+                logger.warning("No package managers available")
+                report_manager.add_warning("No package managers available")
+                if not dry_run:
+                    logger.error("Cannot install packages without package managers")
+                    report_manager.add_error("Cannot install packages without package managers")
+                    raise typer.Exit(1)
+            
+            # Install base packages
+            logger.info("Installing base system packages...")
+            base_success = package_registry.install_base_packages(config_manager)
+            report_manager.track_base_packages(base_success)
+            
+            if not base_success and not dry_run:
+                logger.warning("Base package installation failed, continuing anyway...")
+                report_manager.add_warning("Base package installation failed")
+            
+            # Install packages for each app
+            package_success_count = 0
+            package_total_count = 0
+            
+            for app_dir in apps:
+                app_name = app_dir.name
+                package_total_count += 1
+                
+                logger.info(f"Installing packages for {app_name}...")
+                
+                success = package_registry.install_packages_for_app(app_name, config_manager)
+                report_manager.track_package_installation(app_name, success)
+                
+                if success:
+                    package_success_count += 1
+                    logger.success(f"✓ {app_name} packages installed")
+                else:
+                    logger.error(f"✗ Failed to install {app_name} packages")
+            
+            # Package installation summary
+            if package_total_count > 0:
+                if package_success_count == package_total_count:
+                    logger.success(f"All application packages installed successfully!")
+                else:
+                    logger.warning(f"Package installation: {package_success_count}/{package_total_count} apps")
+            
+            # Run post-packages hooks
+            if hook_manager:
+                try:
+                    success, stats = hook_manager.execute_hooks_with_stats('post_packages')
+                    report_manager.track_hook_execution('post_packages', **stats)
+                except HookError as e:
+                    logger.warning(f"Post-packages hook failed: {e}")
+                    report_manager.add_warning(f"Post-packages hook failed: {e}")
+            
+        except PackageManagerError as e:
+            logger.error(f"Package manager error: {e}")
+            report_manager.add_error(f"Package manager error: {e}")
+            if not dry_run:
+                logger.warning("Continuing with symlinks installation...")
+                report_manager.add_warning("Continuing with symlinks installation after package error")
+        except Exception as e:
+            logger.error(f"Unexpected error during package installation: {e}")
+            report_manager.add_error(f"Unexpected error during package installation: {e}")
+            if not dry_run:
+                logger.warning("Continuing with symlinks installation...")
+                report_manager.add_warning("Continuing with symlinks installation after unexpected error")
     else:
         logger.info("Skipping package installation")
     
     # Phase 2: Backup existing files
-    logger.step("Creating backups of existing files", 2, 3)
+    logger.step("Creating backups of existing files", 2, 4)
     if dry_run:
         logger.info("Would create backups of existing dotfiles")
     else:
         logger.warning("Backup system not yet implemented")
     
     # Phase 3: Create symlinks
-    logger.step("Creating symlinks", 3, 3)
+    logger.step("Creating symlinks", 3, 4)
+    
+    # Run pre-symlinks hooks
+    if hook_manager:
+        try:
+            success, stats = hook_manager.execute_hooks_with_stats('pre_symlinks')
+            report_manager.track_hook_execution('pre_symlinks', **stats)
+        except HookError as e:
+            logger.warning(f"Pre-symlinks hook failed: {e}")
+            report_manager.add_warning(f"Pre-symlinks hook failed: {e}")
     
     try:
         # Get configuration manager to read mappings
@@ -235,15 +385,28 @@ def install(
                 # Check if source exists
                 if not src_path.exists():
                     logger.error(f"Source file not found: {src_path}")
+                    report_manager.track_symlink_creation(False)
                     continue
                 
+                # Check if file will be backed up
+                will_backup = not force and dest_path.exists() and not dest_path.is_symlink()
+                
                 # Create symlink
-                if symlink_manager.create_symlink(
+                success = symlink_manager.create_symlink(
                     src=src_path,
                     dest=dest_path,
                     backup=not force,  # Don't backup if force is enabled
                     force=force
-                ):
+                )
+                
+                # Track symlink creation
+                report_manager.track_symlink_creation(
+                    success=success,
+                    backed_up=will_backup and success,
+                    overwritten=force and success,
+                )
+                
+                if success:
                     success_count += 1
                     logger.success(f"✓ {dest_path.name}")
                 else:
@@ -260,6 +423,15 @@ def install(
             if success_count < total_count:
                 logger.info("Some symlinks failed - check logs above for details")
         
+        # Run post-symlinks hooks
+        if hook_manager:
+            try:
+                success, stats = hook_manager.execute_hooks_with_stats('post_symlinks')
+                report_manager.track_hook_execution('post_symlinks', **stats)
+            except HookError as e:
+                logger.warning(f"Post-symlinks hook failed: {e}")
+                report_manager.add_warning(f"Post-symlinks hook failed: {e}")
+        
         if dry_run:
             logger.info("This was a dry run - no actual changes were made")
         
@@ -272,6 +444,29 @@ def install(
     except Exception as e:
         logger.error(f"Unexpected error during symlink creation: {e}")
         raise typer.Exit(1)
+    
+    # Phase 4: Post-installation hooks
+    if hook_manager:
+        logger.step("Running post-installation hooks", 4, 4)
+        try:
+            success, stats = hook_manager.execute_hooks_with_stats('post_install')
+            report_manager.track_hook_execution('post_install', **stats)
+        except HookError as e:
+            logger.warning(f"Post-installation hook failed: {e}")
+            report_manager.add_warning(f"Post-installation hook failed: {e}")
+    
+    # Generate and display final report
+    logger.separator()
+    logger.info("Generating installation report...")
+    try:
+        report = generate_installation_report("install", dry_run)
+        display_operation_summary(report, detailed=verbose)
+    except Exception as e:
+        logger.error(f"Failed to generate report: {e}")
+        report_manager.add_error(f"Failed to generate report: {e}")
+    
+    logger.success("Installation completed!")
+    logger.info("Your dotfiles have been successfully installed")
 
 
 @app.command()
@@ -286,7 +481,26 @@ def status(
     logger.header("Dotfiles Status", "Checking packages and symlinks")
     
     logger.step("Checking installed packages", 1, 2)
-    logger.warning("Package status checking not yet implemented")
+    
+    try:
+        # Get package registry and show available managers
+        package_registry = get_package_registry()
+        available_managers = package_registry.get_available_managers()
+        
+        if available_managers:
+            logger.info(f"Available package managers: {', '.join(available_managers.keys())}")
+            
+            # Show primary manager
+            primary_manager = package_registry.get_primary_manager()
+            if primary_manager:
+                logger.info(f"Primary package manager: {primary_manager.name}")
+            
+            logger.info("Note: Individual package status checking not yet implemented")
+        else:
+            logger.warning("No package managers found on system")
+    
+    except Exception as e:
+        logger.error(f"Error checking package managers: {e}")
     
     logger.step("Checking symlink status", 2, 2)
     
@@ -387,12 +601,38 @@ def uninstall(
     """Remove dotfiles symlinks and optionally restore backups"""
     logger.set_verbose(verbose)
     
+    # Initialize report manager
+    report_manager = get_report_manager()
+    report_manager.start_operation("uninstall", dry_run)
+    
     show_welcome()
     
     if dry_run:
         logger.warning("DRY RUN MODE - No changes will be made")
     
     logger.header("Dotfiles Uninstall", "Removing symlinks and restoring backups")
+    
+    # Initialize hook manager
+    try:
+        hook_manager = get_hook_manager(dry_run=dry_run)
+    except HookError as e:
+        logger.warning(f"Hook system unavailable: {e}")
+        hook_manager = None
+    
+    # Run pre-uninstall hooks
+    if hook_manager:
+        logger.step("Running pre-uninstall hooks", 0, 2)
+        try:
+            success, stats = hook_manager.execute_hooks_with_stats('pre_uninstall')
+            report_manager.track_hook_execution('pre_uninstall', **stats)
+            if not success and not dry_run:
+                report_manager.add_error("Pre-uninstall hooks failed")
+                raise typer.Exit(1)
+        except HookError as e:
+            logger.error(f"Pre-uninstall hook failed: {e}")
+            report_manager.add_error(f"Pre-uninstall hook failed: {e}")
+            if not dry_run:
+                raise typer.Exit(1)
     
     try:
         # Check if .config exists
@@ -412,6 +652,7 @@ def uninstall(
             raise typer.Exit(1)
         
         logger.info(f"Processing {len(apps)} configuration(s): {', '.join([a.name for a in apps])}")
+        logger.step("Removing symlinks", 1, 2)
         
         if not restore_backup:
             logger.warning("Backup restoration is disabled - original files will be lost!")
@@ -437,15 +678,20 @@ def uninstall(
                 # Check if symlink exists
                 if not dest_path.exists() and not dest_path.is_symlink():
                     logger.info(f"  {dest_path.name}: Already removed")
+                    report_manager.track_symlink_creation(True, skipped=True)  # Track as successful removal
                     success_count += 1
                     continue
                 
                 if not dest_path.is_symlink():
                     logger.warning(f"  {dest_path.name}: Not a symlink, skipping")
+                    report_manager.track_symlink_creation(False, skipped=True)
                     continue
                 
                 # Remove symlink
-                if symlink_manager.remove_symlink(dest_path, restore_backup=restore_backup):
+                success = symlink_manager.remove_symlink(dest_path, restore_backup=restore_backup)
+                report_manager.track_symlink_creation(success, backed_up=restore_backup and success)
+                
+                if success:
                     success_count += 1
                     if restore_backup:
                         logger.success(f"  ✓ {dest_path.name}: Removed and restored")
@@ -476,9 +722,100 @@ def uninstall(
     
     except ConfigError as e:
         logger.error(f"Configuration error: {e}")
+        report_manager.add_error(f"Configuration error: {e}")
         raise typer.Exit(1)
     except Exception as e:
         logger.error(f"Unexpected error: {e}")
+        report_manager.add_error(f"Unexpected error: {e}")
+        raise typer.Exit(1)
+    
+    # Run post-uninstall hooks
+    if hook_manager:
+        logger.step("Running post-uninstall hooks", 2, 2)
+        try:
+            success, stats = hook_manager.execute_hooks_with_stats('post_uninstall')
+            report_manager.track_hook_execution('post_uninstall', **stats)
+        except HookError as e:
+            logger.warning(f"Post-uninstall hook failed: {e}")
+            report_manager.add_warning(f"Post-uninstall hook failed: {e}")
+    
+    # Generate and display final report
+    logger.separator()
+    logger.info("Generating uninstall report...")
+    try:
+        report = generate_installation_report("uninstall", dry_run)
+        display_operation_summary(report, detailed=verbose)
+    except Exception as e:
+        logger.error(f"Failed to generate report: {e}")
+        report_manager.add_error(f"Failed to generate report: {e}")
+    
+    logger.success("Uninstall completed!")
+    logger.info("Your dotfiles have been successfully removed")
+
+
+@app.command()
+def reports(
+    limit: int = typer.Option(10, "--limit", "-l", help="Number of recent reports to show"),
+    detailed: bool = typer.Option(False, "--detailed", "-d", help="Show detailed report information")
+):
+    """Show recent installation/uninstallation reports"""
+    logger.set_verbose(detailed)
+    
+    show_welcome()
+    
+    logger.header("Installation Reports", "Recent dotfiles operations")
+    
+    try:
+        report_manager = get_report_manager()
+        report_files = report_manager.get_reports_history(limit)
+        
+        if not report_files:
+            logger.warning("No reports found")
+            logger.info("Reports are generated after install/uninstall operations")
+            return
+        
+        logger.info(f"Found {len(report_files)} recent report(s)")
+        logger.separator()
+        
+        for i, report_file in enumerate(report_files, 1):
+            try:
+                report = report_manager.load_report(report_file)
+                
+                # Show summary for each report
+                operation_text = "INSTALAÇÃO" if report.operation == "install" else "DESINSTALAÇÃO"
+                status_icon = "✅" if report.success else "❌"
+                dry_run_text = " (DRY RUN)" if report.dry_run else ""
+                
+                timestamp = datetime.fromisoformat(report.timestamp)
+                date_str = timestamp.strftime('%d/%m/%Y %H:%M:%S')
+                
+                logger.info(f"{i}. {status_icon} {operation_text}{dry_run_text} - {date_str}")
+                logger.info(f"   Duração: {report.duration:.2f}s")
+                
+                if report.symlink_stats.total_links > 0:
+                    logger.info(f"   Symlinks: {report.symlink_stats.successful_links}/{report.symlink_stats.total_links}")
+                
+                if report.hook_stats.total_hooks > 0:
+                    logger.info(f"   Hooks: {report.hook_stats.executed_hooks}/{report.hook_stats.total_hooks}")
+                
+                if report.errors:
+                    logger.info(f"   Erros: {len(report.errors)}")
+                
+                if report.warnings:
+                    logger.info(f"   Avisos: {len(report.warnings)}")
+                
+                if detailed:
+                    logger.info(f"   Arquivo: {report_file}")
+                
+                logger.info("")  # Empty line between reports
+                
+            except Exception as e:
+                logger.error(f"Failed to load report {report_file.name}: {e}")
+        
+        logger.info(f"Reports are stored in: {report_manager.report_dir}")
+        
+    except Exception as e:
+        logger.error(f"Failed to list reports: {e}")
         raise typer.Exit(1)
 
 

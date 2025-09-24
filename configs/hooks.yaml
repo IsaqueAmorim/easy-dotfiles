@@ -1,0 +1,206 @@
+# Hooks configuration for dotfiles setup
+# Allows running custom scripts before and after installation
+
+# Pre-installation hooks (run before everything)
+pre_install:
+  - name: "system_update"
+    type: "shell"
+    description: "Update system packages before installation"
+    command: "sudo pacman -Sy"
+    os: ["arch", "manjaro"]
+    enabled: true
+    continue_on_error: true
+    timeout: 120
+
+  - name: "check_dependencies"
+    type: "python"
+    description: "Verify required dependencies are available"
+    enabled: true
+    continue_on_error: false
+    code: |
+      import shutil
+      required_tools = ['git', 'curl', 'wget']
+      missing = []
+      for tool in required_tools:
+          if not shutil.which(tool):
+              missing.append(tool)
+
+      if missing:
+          logger.error(f"Missing required tools: {', '.join(missing)}")
+          raise Exception(f"Please install: {' '.join(missing)}")
+      else:
+          logger.success("All required dependencies are available")
+
+# Pre-packages hooks (run before package installation)
+pre_packages:
+  - name: "backup_package_lists"
+    type: "shell"
+    description: "Backup current package lists"
+    command: "pacman -Qqe > ~/.dotfiles-backup/packages-explicit.txt"
+    os: ["arch", "manjaro"]
+    enabled: true
+    continue_on_error: true
+
+  - name: "enable_multilib"
+    type: "shell"
+    description: "Enable multilib repository (if needed)"
+    command: |
+      if ! grep -q "^\[multilib\]" /etc/pacman.conf; then
+        echo "Multilib not enabled, would enable it here"
+      fi
+    os: ["arch", "manjaro"]
+    enabled: false
+    continue_on_error: true
+
+# Post-packages hooks (run after package installation)
+post_packages:
+  - name: "update_font_cache"
+    type: "shell"
+    description: "Update font cache after installing fonts"
+    command: "fc-cache -fv"
+    enabled: true
+    continue_on_error: true
+
+  - name: "setup_zsh_plugins"
+    type: "python"
+    description: "Setup Zsh plugins directory structure"
+    enabled: true
+    continue_on_error: true
+    code: |
+      zsh_dir = Path.home() / ".config" / "zsh"
+      plugins_dir = zsh_dir / "plugins"
+
+      if not dry_run:
+          plugins_dir.mkdir(parents=True, exist_ok=True)
+          (plugins_dir / "custom").mkdir(exist_ok=True)
+          logger.success("Created Zsh plugins directory structure")
+      else:
+          logger.info("[DRY RUN] Would create Zsh plugins directories")
+
+# Pre-symlinks hooks (run before creating symlinks)
+pre_symlinks:
+  - name: "create_config_backup"
+    type: "file"
+    description: "Create backup of existing config directories"
+    enabled: true
+    continue_on_error: true
+    operations:
+      - type: "mkdir"
+        path: "~/.config-backup"
+        mode: 0o755
+
+  - name: "stop_services"
+    type: "shell"
+    description: "Stop services that might lock config files"
+    command: |
+      # Stop X11 compositor if running
+      pkill -f picom || true
+      # Stop any running tmux sessions gracefully
+      tmux kill-server 2>/dev/null || true
+    enabled: false
+    continue_on_error: true
+
+# Post-symlinks hooks (run after creating symlinks)
+post_symlinks:
+  - name: "fix_permissions"
+    type: "file"
+    description: "Fix permissions on config files"
+    enabled: true
+    continue_on_error: true
+    operations:
+      - type: "chmod"
+        path: "~/.zshrc"
+        mode: 0o644
+      - type: "chmod"
+        path: "~/.zshenv"
+        mode: 0o644
+
+  - name: "install_vim_plugins"
+    type: "shell"
+    description: "Install Vim/Neovim plugins"
+    command: "nvim --headless +PlugInstall +qall"
+    enabled: false
+    continue_on_error: true
+    timeout: 300
+
+  - name: "setup_tmux_plugins"
+    type: "shell"
+    description: "Install tmux plugins"
+    command: "~/.tmux/plugins/tpm/scripts/install_plugins.sh"
+    enabled: false
+    continue_on_error: true
+
+# Post-installation hooks (run after everything)
+post_install:
+  - name: "generate_report"
+    type: "python"
+    description: "Generate installation report"
+    enabled: true
+    continue_on_error: true
+    code: |
+      from datetime import datetime
+
+      report_file = Path.home() / ".dotfiles-backup" / "install-report.txt"
+
+      if not dry_run:
+          with open(report_file, 'w') as f:
+              f.write(f"Dotfiles Installation Report\n")
+              f.write(f"Date: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+              f.write(f"Status: Installation completed\n")
+              f.write(f"Backup directory: ~/.dotfiles-backup\n")
+          
+          logger.success(f"Installation report saved to {report_file}")
+      else:
+          logger.info(f"[DRY RUN] Would create report at {report_file}")
+
+  - name: "reload_shell"
+    type: "shell"
+    description: "Reload shell configuration"
+    command: "exec $SHELL -l"
+    enabled: false
+    continue_on_error: true
+
+# Pre-uninstall hooks (run before uninstallation)
+pre_uninstall:
+  - name: "confirm_uninstall"
+    type: "python"
+    description: "Confirm uninstallation"
+    enabled: false
+    continue_on_error: false
+    code: |
+      if not dry_run:
+          response = input("Are you sure you want to uninstall dotfiles? (y/N): ")
+          if response.lower() != 'y':
+              raise Exception("Uninstall cancelled by user")
+
+# Post-uninstall hooks (run after uninstallation)
+post_uninstall:
+  - name: "cleanup_cache"
+    type: "shell"
+    description: "Clean up cache directories"
+    command: |
+      rm -rf ~/.cache/nvim 2>/dev/null || true
+      rm -rf ~/.local/share/nvim 2>/dev/null || true
+    enabled: false
+    continue_on_error: true
+
+  - name: "uninstall_report"
+    type: "python"
+    description: "Generate uninstall report"
+    enabled: true
+    continue_on_error: true
+    code: |
+      from datetime import datetime
+
+      report_file = Path.home() / ".dotfiles-backup" / "uninstall-report.txt"
+
+      if not dry_run:
+          with open(report_file, 'w') as f:
+              f.write(f"Dotfiles Uninstallation Report\n")
+              f.write(f"Date: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+              f.write(f"Status: Uninstallation completed\n")
+              f.write(f"Backup directory: ~/.dotfiles-backup\n")
+          
+          logger.success(f"Uninstall report saved to {report_file}")
+      else:
+          logger.info(f"[DRY RUN] Would create uninstall report")
