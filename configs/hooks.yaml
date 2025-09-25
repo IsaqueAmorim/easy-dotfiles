@@ -204,3 +204,94 @@ post_uninstall:
           logger.success(f"Uninstall report saved to {report_file}")
       else:
           logger.info(f"[DRY RUN] Would create uninstall report")
+
+# Additional post-install hooks for Git and SSH
+post_install:
+  - name: "configure_git_user"
+    type: "python"
+    description: "Setup Git user configuration"
+    enabled: true
+    continue_on_error: true
+    code: |
+      import subprocess
+      import os
+      
+      # Check if git user is already configured
+      try:
+          result = subprocess.run(['git', 'config', '--global', 'user.name'], 
+                                capture_output=True, text=True)
+          if result.returncode == 0 and result.stdout.strip():
+              logger.info(f"Git user already configured: {result.stdout.strip()}")
+              return
+      except:
+          pass
+      
+      # Prompt for git configuration (in real setup, this would be interactive)
+      logger.warning("Git user not configured!")
+      logger.info("Please run these commands to configure Git:")
+      logger.info("  git config --global user.name 'Your Name'")
+      logger.info("  git config --global user.email 'your.email@example.com'")
+
+  - name: "setup_ssh_permissions"
+    type: "shell"
+    description: "Set correct SSH file permissions"
+    command: |
+      if [ -d ~/.ssh ]; then
+        chmod 700 ~/.ssh
+        chmod 600 ~/.ssh/config 2>/dev/null || true
+        chmod 600 ~/.ssh/id_* 2>/dev/null || true
+        chmod 644 ~/.ssh/id_*.pub 2>/dev/null || true
+        chmod 600 ~/.ssh/known_hosts 2>/dev/null || true
+        echo "SSH permissions updated"
+      else
+        echo "No ~/.ssh directory found"
+      fi
+    enabled: true
+    continue_on_error: true
+
+  - name: "generate_ssh_key_prompt"
+    type: "python"
+    description: "Prompt user to generate SSH keys if needed"
+    enabled: true
+    continue_on_error: true
+    code: |
+      import os
+      from pathlib import Path
+      
+      ssh_dir = Path.home() / ".ssh"
+      key_files = list(ssh_dir.glob("id_*")) if ssh_dir.exists() else []
+      
+      if not key_files:
+          logger.warning("No SSH keys found!")
+          logger.info("To generate SSH keys, run:")
+          logger.info("  ssh-keygen -t ed25519 -C 'your.email@example.com'")
+          logger.info("See ~/.ssh/setup_guide.md for detailed instructions")
+      else:
+          logger.success(f"Found {len(key_files)} SSH key files")
+
+  # SSH-specific hooks (continuing post_install)
+  - name: "start_ssh_agent"
+    type: "shell"
+    description: "Start SSH agent and add keys"
+    command: |
+      # Start SSH agent if not running
+      if [ -z "$SSH_AUTH_SOCK" ]; then
+        eval $(ssh-agent -s)
+      fi
+      
+      # Add keys if they exist
+      for key in ~/.ssh/id_ed25519 ~/.ssh/id_rsa; do
+        if [ -f "$key" ]; then
+          ssh-add "$key" 2>/dev/null || echo "Failed to add $key"
+        fi
+      done
+    enabled: true
+    continue_on_error: true
+    os: ["linux", "darwin"]
+
+  - name: "test_github_connection"
+    type: "shell"  
+    description: "Test GitHub SSH connection"
+    command: "ssh -o ConnectTimeout=10 -T git@github.com"
+    enabled: true
+    continue_on_error: true

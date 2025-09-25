@@ -14,7 +14,8 @@
 - 🔄 **Rollback Automático** - Desfaça alterações em caso de erro
 - 📁 **Estrutura Flexível** - Configuração YAML baseada em gerenciadores de pacotes
 - ✅ **Verificação de Status** - Check completo de symlinks e configurações
-- 📦 **Gerenciadores de Pacotes** - Suporte completo a 5 gerenciadores diferentes
+- � **Verificação de Pacotes** - Check individual de pacotes instalados em cada gerenciador
+- �📦 **Gerenciadores de Pacotes** - Suporte completo a 5 gerenciadores diferentes
 - 🎣 **Sistema de Hooks** - Scripts personalizados executados em diferentes etapas da instalação
 - 📊 **Sistema de Relatórios** - Estatísticas detalhadas e histórico de operações
 
@@ -62,6 +63,31 @@ dotfiles-setup/
     ├── packages.py         # 📦 Gerenciadores de pacotes
     ├── hooks.py            # 🎣 Sistema de hooks
     └── reports.py          # 📊 Sistema de relatórios
+
+## 🆕 Configurações Incluídas
+
+### 📁 Aplicações Suportadas
+
+- **Git** 🔀 - Configuração completa com aliases, delta, GPG
+- **SSH** 🔐 - Config seguro, múltiplas chaves, hosts personalizados
+- **Neovim** ⚡ - Editor de texto moderno e poderoso
+- **Zsh** 🐚 - Shell avançado com configurações customizadas
+
+### 🔧 Git Configuration Features
+
+- ✅ **Global .gitconfig** com aliases úteis e configurações modernas
+- ✅ **Global .gitignore** com padrões para múltiplas linguagens
+- ✅ **Delta integration** para diffs mais bonitos
+- ✅ **GPG signing** configurado
+- ✅ **Ferramentas CLI** - gh, hub, lazygit, gitui
+
+### 🔐 SSH Configuration Features
+
+- ✅ **Config seguro** with modern crypto algorithms
+- ✅ **Multiple identities** - GitHub, GitLab, work, personal
+- ✅ **Jump hosts** e proxy configurations
+- ✅ **Key management** utilities (keychain, ssh-agent)
+- ✅ **Setup guide** com comandos para geração de chaves
 ```
 
 ## 🚀 Uso
@@ -89,6 +115,15 @@ python install.py uninstall --dry-run
 ```
 
 ### Comandos Disponíveis
+
+| Comando     | Descrição                    | Recursos Principais                                  |
+| ----------- | ---------------------------- | ---------------------------------------------------- |
+| `info`      | Informações do sistema       | Detecta distro, lista dotfiles, mostra gerenciadores |
+| `install`   | Instala dotfiles e pacotes   | Dry-run, backup automático, hooks personalizados     |
+| `status`    | Verifica status atual        | Symlinks + **verificação individual de pacotes**     |
+| `check`     | Verifica pacotes específicos | **Novo!** Check individual por gerenciador           |
+| `uninstall` | Remove dotfiles              | Restaura backups, dry-run, hooks personalizados      |
+| `reports`   | Histórico de operações       | Estatísticas detalhadas, filtros, visualização       |
 
 #### `info` - Informações do Sistema
 
@@ -128,10 +163,38 @@ python install.py status [--verbose/-v]
 ```
 
 - 📦 Verifica gerenciadores de pacotes disponíveis
+- 🔍 **Novo!** Verifica status de pacotes individuais instalados
 - ✅ Verifica symlinks válidos
 - ⚠️ Detecta symlinks quebrados
 - ❌ Lista symlinks faltando
-- 📊 Mostra summary completo
+- 📊 Mostra summary completo com estatísticas de pacotes
+
+#### `check` - Verificação de Pacotes Específicos
+
+```bash
+python install.py check [pacotes...] [opções]
+```
+
+**Opções:**
+
+- `--manager/-m` - Especificar gerenciador (pacman, apt, yay, flatpak, brew)
+- `--verbose/-v` - Output detalhado
+
+**Exemplos:**
+
+```bash
+# Verificar todos os pacotes configurados
+python install.py check
+
+# Verificar pacotes específicos
+python install.py check neovim git zsh
+
+# Verificar apenas no pacman
+python install.py check --manager pacman neovim git
+
+# Verificação detalhada (mostra status em todos os gerenciadores)
+python install.py check --verbose neovim
+```
 
 #### `uninstall` - Remoção de Dotfiles
 
@@ -180,6 +243,17 @@ nvim:
   pacman: [neovim, nodejs, npm, python-pip]
   apt: [neovim, nodejs, npm, python3-pip]
   yay: [neovim-nightly-bin] # Pacotes do AUR
+
+git:
+  pacman: [git, git-lfs, delta, lazygit, gh, hub]
+  apt: [git, git-lfs, git-delta, lazygit, gh, hub]
+  yay: [gitui, git-extras, diff-so-fancy]
+  flatpak: [io.github.shiftey.Desktop]
+
+ssh:
+  pacman: [openssh, keychain, sshfs, autossh, xclip]
+  apt: [openssh-client, openssh-server, keychain, sshfs, autossh]
+  yay: [ssh-audit, mosh]
   flatpak: [io.neovim.nvim] # Versão Flatpak (opcional)
 
 zsh:
@@ -207,6 +281,20 @@ zsh:
     dest: ~/.zshenv
     type: file
     description: "Zsh environment variables"
+
+# Git mappings (.config/git/config.yaml)
+mappings:
+  - src: .gitconfig
+    dest: ~/.gitconfig
+  - src: .gitignore_global
+    dest: ~/.gitignore_global
+
+# SSH mappings (.config/ssh/config.yaml)
+mappings:
+  - src: config
+    dest: ~/.ssh/config
+  - src: setup_guide.md
+    dest: ~/.ssh/setup_guide.md
 ```
 
 ## 📦 Sistema de Gerenciadores de Pacotes
@@ -316,6 +404,45 @@ Primary package manager: pacman
 Summary: 4 total links
 ✓ 3 valid symlinks
 ✗ 1 missing symlinks
+
+📦 Checking individual package status...
+📁 nvim
+  📋 pacman packages:
+    ✓ neovim
+    ✓ nodejs
+    ✗ npm
+  📋 yay packages:
+    ✓ neovim-nightly-bin
+
+📁 zsh
+  📋 pacman packages:
+    ✓ zsh
+    ✓ zsh-completions
+
+Package Summary: 6 total packages
+✓ 5 packages installed
+✗ 1 packages missing
+```
+
+### Comando check
+
+```bash
+# Verificar pacotes específicos
+$ python install.py check neovim git zsh --verbose
+
+🔍 Checking package: neovim
+  ✓ Found in pacman
+  ✗ Not found in yay
+  ✗ Not found in flatpak
+
+🔍 Checking package: git
+  ✓ Found in pacman
+
+🔍 Checking package: zsh
+  ✓ Found in pacman
+
+Check Summary: 3 package(s) checked
+✓ 3 packages found
 ```
 
 ### Comando install
@@ -480,10 +607,10 @@ python install.py install --dry-run
 - ✅ **Modo Dry-run** - Simulação completa antes de aplicar
 - ✅ **Sistema de Hooks** - Pre/post install com filtros de OS/distro
 - ✅ **Relatórios Avançados** - Sistema completo com estatísticas detalhadas e histórico
+- ✅ **Verificação de Pacotes** - Check individual de pacotes instalados por gerenciador
+- ✅ **Configurações Git e SSH** - Setup completo com ferramentas modernas
 
 ### 🚧 Em Desenvolvimento
-
-- [ ] **Verificação de Pacotes** - Check individual de pacotes instalados
 
 ### 🔮 Futuro
 

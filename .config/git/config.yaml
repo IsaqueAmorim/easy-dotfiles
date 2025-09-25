@@ -1,0 +1,44 @@
+# Git Configuration
+# Package management and file mappings for Git setup
+
+packages:
+  # Core Git packages
+  pacman:
+    - git
+    - git-lfs
+    - delta # Better diff viewer
+    - lazygit # Terminal UI for git
+    - gh # GitHub CLI
+    - hub # GitHub utilities
+
+  apt:
+    - git
+    - git-lfs
+    - git-delta # Better diff viewer (might be 'delta' on some systems)
+    - lazygit # Terminal UI for git
+    - gh # GitHub CLI
+    - hub # GitHub utilities
+
+  yay:
+    - gitui # Rust-based git TUI
+    - git-extras # Additional git utilities
+    - diff-so-fancy # Alternative diff viewer
+
+  flatpak:
+    - io.github.shiftey.Desktop # GitHub Desktop
+
+  brew:
+    - git
+    - git-lfs
+    - delta
+    - lazygit
+    - gh
+    - hub
+    - gitui
+
+mappings:
+  - src: .gitconfig
+    dest: ~/.gitconfig
+
+  - src: .gitignore_global
+    dest: ~/.gitignore_global

@@ -1,0 +1,39 @@
+# SSH Configuration
+# Package management and file mappings for SSH setup
+
+packages:
+  # SSH packages and utilities
+  pacman:
+    - openssh
+    - keychain # SSH key management
+    - sshfs # SSH filesystem
+    - autossh # Persistent SSH tunnels
+    - xclip # Clipboard utilities (for copying keys)
+
+  apt:
+    - openssh-client
+    - openssh-server
+    - keychain
+    - sshfs
+    - autossh
+    - xclip
+
+  yay:
+    - ssh-audit # SSH security auditing
+    - mosh # Mobile shell (better than SSH for unstable connections)
+
+  flatpak: [] # No SSH-related flatpak packages
+
+  brew:
+    - openssh
+    - keychain
+    - sshfs
+    - autossh
+    - mosh
+
+mappings:
+  - src: config
+    dest: ~/.ssh/config
+
+  - src: setup_guide.md
+    dest: ~/.ssh/setup_guide.md

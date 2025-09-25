@@ -1,0 +1,137 @@
+# Git Global Configuration
+# ~/.gitconfig
+
+[user]
+	name = Your Name
+	email = your.email@example.com
+	signingkey = YOUR_GPG_KEY_ID
+
+[core]
+	editor = nvim
+	autocrlf = input
+	safecrlf = true
+	excludesfile = ~/.gitignore_global
+	pager = delta
+
+[init]
+	defaultBranch = main
+
+[pull]
+	rebase = true
+
+[push]
+	default = current
+	followTags = true
+	autoSetupRemote = true
+
+[rebase]
+	autoStash = true
+	autoSquash = true
+
+[merge]
+	tool = nvim
+	conflictstyle = diff3
+
+[diff]
+	tool = nvim
+	colorMoved = default
+
+[delta]
+	navigate = true
+	light = false
+	side-by-side = true
+	line-numbers = true
+
+[interactive]
+	diffFilter = delta --color-only
+
+[alias]
+	# Status and info
+	st = status -sb
+	s = status
+	
+	# Logs
+	lg = log --oneline --graph --decorate --all
+	ll = log --pretty=format:'%C(yellow)%h%Creset -%C(red)%d%Creset %s %C(green)(%cr) %C(bold blue)<%an>%Creset' --abbrev-commit
+	
+	# Branches
+	br = branch
+	co = checkout
+	cob = checkout -b
+	bd = branch -d
+	bdf = branch -D
+	
+	# Commits
+	ci = commit
+	cm = commit -m
+	ca = commit -am
+	amend = commit --amend --no-edit
+	
+	# Add/Remove
+	a = add
+	aa = add --all
+	ap = add --patch
+	
+	# Reset/Undo
+	unstage = reset HEAD --
+	undo = reset --soft HEAD~1
+	
+	# Stash
+	stash-all = stash save --include-untracked
+	
+	# Remotes
+	rv = remote -v
+	
+	# Diff
+	d = diff
+	dc = diff --cached
+	ds = diff --stat
+	
+	# Push/Pull
+	p = push
+	pf = push --force-with-lease
+	pl = pull
+	
+	# Utility
+	aliases = config --get-regexp alias
+	whoami = config user.email
+
+[url "git@github.com:"]
+	insteadOf = https://github.com/
+
+[commit]
+	gpgsign = true
+
+[tag]
+	gpgsign = true
+
+[color]
+	ui = auto
+
+[color "branch"]
+	current = yellow reverse
+	local = yellow
+	remote = green
+
+[color "diff"]
+	meta = yellow bold
+	frag = magenta bold
+	old = red bold
+	new = green bold
+
+[color "status"]
+	added = yellow
+	changed = green
+	untracked = cyan
+
+[filter "lfs"]
+	clean = git-lfs clean -- %f
+	smudge = git-lfs smudge -- %f
+	process = git-lfs filter-process
+	required = true
+
+[credential]
+	helper = cache --timeout=3600
+
+[help]
+	autocorrect = 1

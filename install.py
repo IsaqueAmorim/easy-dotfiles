@@ -469,6 +469,110 @@ def install(
     logger.info("Your dotfiles have been successfully installed")
 
 
+def _check_package_status(available_managers: dict, verbose: bool = False):
+    """Check status of packages defined in configurations"""
+    try:
+        # Get configuration manager
+        config_manager = get_config_manager()
+        
+        # Find all configurations
+        config_dir = Path(".config")
+        if not config_dir.exists():
+            logger.warning("No .config directory found")
+            return
+        
+        apps = [d for d in config_dir.iterdir() if d.is_dir()]
+        if not apps:
+            logger.warning("No configuration directories found")
+            return
+        
+        logger.separator()
+        logger.info("📦 Checking individual package status...")
+        
+        total_packages = 0
+        installed_packages = 0
+        missing_packages = 0
+        
+        for app_dir in apps:
+            app_name = app_dir.name
+            all_packages = config_manager.get_all_packages_for_app(app_name)
+            
+            if not all_packages:
+                continue
+            
+            logger.info(f"📁 {app_name}")
+            
+            for manager_name, packages in all_packages.items():
+                if not packages:
+                    continue
+                
+                manager = available_managers.get(manager_name)
+                if not manager:
+                    logger.warning(f"  ⚠ {manager_name}: Not available")
+                    continue
+                
+                logger.info(f"  📋 {manager_name} packages:")
+                
+                for package in packages:
+                    total_packages += 1
+                    try:
+                        is_installed = manager.is_package_installed(package)
+                        if is_installed:
+                            installed_packages += 1
+                            logger.success(f"    ✓ {package}")
+                        else:
+                            missing_packages += 1
+                            logger.warning(f"    ✗ {package}")
+                    except Exception as e:
+                        logger.error(f"    ⚠ {package}: Error checking status ({e})")
+                        missing_packages += 1
+        
+        # Check base packages
+        base_packages = config_manager.get_base_packages()
+        if base_packages:
+            logger.info(f"📁 Base system packages")
+            
+            for manager_name, packages in base_packages.items():
+                if not packages:
+                    continue
+                
+                manager = available_managers.get(manager_name)
+                if not manager:
+                    continue
+                
+                logger.info(f"  📋 {manager_name} packages:")
+                
+                for package in packages:
+                    total_packages += 1
+                    try:
+                        is_installed = manager.is_package_installed(package)
+                        if is_installed:
+                            installed_packages += 1
+                            logger.success(f"    ✓ {package}")
+                        else:
+                            missing_packages += 1
+                            logger.warning(f"    ✗ {package}")
+                    except Exception as e:
+                        logger.error(f"    ⚠ {package}: Error checking status ({e})")
+                        missing_packages += 1
+        
+        # Summary
+        if total_packages > 0:
+            logger.separator()
+            logger.info(f"Package Summary: {total_packages} total packages")
+            
+            if installed_packages > 0:
+                logger.success(f"✓ {installed_packages} packages installed")
+            if missing_packages > 0:
+                logger.warning(f"✗ {missing_packages} packages missing")
+                logger.info("Run 'install' command to install missing packages")
+        else:
+            logger.info("No packages configured")
+    
+    except Exception as e:
+        logger.error(f"Error checking package status: {e}")
+
+
 @app.command()
 def status(
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Show detailed information")
@@ -495,7 +599,8 @@ def status(
             if primary_manager:
                 logger.info(f"Primary package manager: {primary_manager.name}")
             
-            logger.info("Note: Individual package status checking not yet implemented")
+            # Check individual package status
+            _check_package_status(available_managers, verbose)
         else:
             logger.warning("No package managers found on system")
     
@@ -817,6 +922,97 @@ def reports(
     except Exception as e:
         logger.error(f"Failed to list reports: {e}")
         raise typer.Exit(1)
+
+
+@app.command()
+def check(
+    packages: Optional[list[str]] = typer.Argument(None, help="Specific packages to check (optional)"),
+    manager: Optional[str] = typer.Option(None, "--manager", "-m", help="Package manager to use (pacman, apt, yay, flatpak, brew)"),
+    verbose: bool = typer.Option(False, "--verbose", "-v", help="Show detailed information")
+):
+    """Check if specific packages are installed"""
+    logger.set_verbose(verbose)
+    
+    show_welcome()
+    
+    logger.header("Package Check", "Verifying package installation status")
+    
+    try:
+        # Get package registry and available managers
+        package_registry = get_package_registry()
+        available_managers = package_registry.get_available_managers()
+        
+        if not available_managers:
+            logger.error("No package managers found on system")
+            raise typer.Exit(1)
+        
+        # If specific manager requested, check if it's available
+        if manager:
+            if manager not in available_managers:
+                logger.error(f"Package manager '{manager}' not available")
+                logger.info(f"Available managers: {', '.join(available_managers.keys())}")
+                raise typer.Exit(1)
+            target_managers = {manager: available_managers[manager]}
+        else:
+            target_managers = available_managers
+        
+        # If specific packages provided, check them
+        if packages:
+            logger.info(f"Checking {len(packages)} specific package(s)...")
+            _check_specific_packages(packages, target_managers, verbose)
+        else:
+            # Check all configured packages
+            logger.info("Checking all configured packages...")
+            _check_package_status(target_managers, verbose)
+        
+    except Exception as e:
+        logger.error(f"Package check failed: {e}")
+        raise typer.Exit(1)
+
+
+def _check_specific_packages(packages: list[str], managers: dict, verbose: bool = False):
+    """Check specific packages across given managers"""
+    logger.separator()
+    
+    total_checks = 0
+    found_packages = 0
+    
+    for package in packages:
+        logger.info(f"🔍 Checking package: {package}")
+        
+        package_found = False
+        
+        for manager_name, manager in managers.items():
+            total_checks += 1
+            
+            try:
+                is_installed = manager.is_package_installed(package)
+                if is_installed:
+                    logger.success(f"  ✓ Found in {manager_name}")
+                    package_found = True
+                    if not verbose:  # If not verbose, stop at first match
+                        break
+                else:
+                    if verbose:
+                        logger.warning(f"  ✗ Not found in {manager_name}")
+            except Exception as e:
+                logger.error(f"  ⚠ Error checking {manager_name}: {e}")
+        
+        if package_found:
+            found_packages += 1
+        else:
+            logger.warning(f"  Package '{package}' not found in any manager")
+    
+    # Summary
+    logger.separator()
+    logger.info(f"Check Summary: {len(packages)} package(s) checked")
+    
+    if found_packages > 0:
+        logger.success(f"✓ {found_packages} packages found")
+    
+    missing_packages = len(packages) - found_packages
+    if missing_packages > 0:
+        logger.warning(f"✗ {missing_packages} packages missing")
 
 
 @app.callback()

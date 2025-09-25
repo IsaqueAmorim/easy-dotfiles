@@ -1,0 +1,91 @@
+# SSH Client Configuration
+# ~/.ssh/config
+
+# Global SSH settings
+Host *
+    AddKeysToAgent yes
+    UseKeychain yes
+    IdentitiesOnly yes
+    ServerAliveInterval 60
+    ServerAliveCountMax 10
+    TCPKeepAlive yes
+    Compression yes
+    
+    # Security settings
+    Protocol 2
+    HashKnownHosts yes
+    VerifyHostKeyDNS yes
+    
+    # Modern crypto algorithms
+    KexAlgorithms curve25519-sha256@libssh.org,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512
+    HostKeyAlgorithms rsa-sha2-512,rsa-sha2-256,ssh-ed25519
+    Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-ctr
+    MACs hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha2-256,hmac-sha2-512
+
+# GitHub
+Host github.com
+    HostName github.com
+    User git
+    PreferredAuthentications publickey
+    IdentityFile ~/.ssh/id_ed25519_github
+    
+Host github-work
+    HostName github.com
+    User git
+    PreferredAuthentications publickey
+    IdentityFile ~/.ssh/id_ed25519_work
+
+# GitLab
+Host gitlab.com
+    HostName gitlab.com
+    User git
+    PreferredAuthentications publickey
+    IdentityFile ~/.ssh/id_ed25519_gitlab
+
+# Personal server example
+Host myserver
+    HostName your-server.com
+    User your-username
+    Port 22
+    PreferredAuthentications publickey
+    IdentityFile ~/.ssh/id_ed25519_personal
+    ForwardAgent no
+    
+# Development server
+Host dev
+    HostName dev.example.com
+    User developer
+    Port 2222
+    PreferredAuthentications publickey
+    IdentityFile ~/.ssh/id_ed25519_dev
+    LocalForward 3000 localhost:3000
+    LocalForward 5432 localhost:5432
+
+# Bastion/Jump host example
+Host bastion
+    HostName bastion.example.com
+    User admin
+    IdentityFile ~/.ssh/id_ed25519_bastion
+    
+Host production-server
+    HostName 10.0.1.100
+    User app
+    ProxyJump bastion
+    IdentityFile ~/.ssh/id_ed25519_prod
+
+# Local development with containers
+Host docker-dev
+    HostName localhost
+    User root
+    Port 2222
+    StrictHostKeyChecking no
+    UserKnownHostsFile /dev/null
+    IdentityFile ~/.ssh/id_ed25519_local
+
+# Vagrant boxes
+Host vagrant-*
+    StrictHostKeyChecking no
+    UserKnownHostsFile /dev/null
+    PasswordAuthentication no
+    IdentitiesOnly yes
+    LogLevel FATAL
